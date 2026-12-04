@@ -11,7 +11,10 @@
     dest: /etc/resolv.conf
     mode: '0644'
 
+# The command only refreshes the runtime resolver state from the
+# configured sources; the persistent /etc/resolv.conf is managed by
+# the template task above, so no configuration change is reported.
 - name: Force update resolvconf configuration
   ansible.builtin.command: resolvconf -u
-  changed_when: true
+  changed_when: false
   failed_when: false

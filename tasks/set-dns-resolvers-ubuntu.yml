@@ -32,8 +32,11 @@
     state: started
   when: "'resolvconf.service' in resolvconf_service_check.stdout"
 
+# The command only refreshes the runtime resolver state from the
+# configured sources; the persistent /etc/resolv.conf is managed by
+# the template task above, so no configuration change is reported.
 - name: Force update resolvconf configuration
   ansible.builtin.command: resolvconf -u
-  changed_when: true
+  changed_when: false
   failed_when: false
   when: "'resolvconf.service' not in resolvconf_service_check.stdout"

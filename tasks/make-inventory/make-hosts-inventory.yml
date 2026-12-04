@@ -7,6 +7,88 @@
   become: false
   delegate_to: localhost
 
+- name: Check for the existing host inventory file
+  ansible.builtin.stat:
+    path: "{{ inventory_params.host_path }}/{{ inventory_hostname }}/{{ inventory_hostname }}.yaml"
+  become: false
+  delegate_to: localhost
+  register: newhost_host_inventory_stat
+
+# The template encrypts every sensitive value with ansible-vault, so
+# every render produces a different ciphertext. To keep the template
+# task idempotent, the existing file is loaded instead (the vaulted
+# values are decrypted transparently during the comparison) and the
+# template runs only when the decrypted content differs from the
+# desired host variables.
+# The file lives on the control machine; include_vars always runs on
+# the controller, and it must not be delegated, so that the loaded
+# variable is registered for the current host.
+# A file whose top level is not a mapping at all (truncated or
+# manually corrupted) cannot be loaded; the failure is tolerated so
+# that the comparison below treats the file as changed and the
+# template regenerates it (the same self-healing behavior the
+# template-only implementation had for any pre-existing content).
+# Empty or comment-only files load as an empty mapping and are
+# handled by the comparison.
+- name: Load the existing host inventory
+  ansible.builtin.include_vars:
+    file: "{{ inventory_params.host_path }}/{{ inventory_hostname }}/{{ inventory_hostname }}.yaml"
+    name: newhost_existing_inventory
+  failed_when: false
+  when: newhost_host_inventory_stat.stat.exists
+
+- name: Build the desired host inventory variables
+  ansible.builtin.set_fact:
+    newhost_desired_inventory:
+      ansible_become: true
+      ansible_become_method: sudo
+      ansible_become_pass: '{{ inventory_vars.user_for_become.password }}'
+      ansible_become_user: root
+      ansible_host: '{{ ansible_host }}'
+      ansible_port: '{{ ssh_params.connection_port }}'
+      ansible_python_interpreter: "{{ ansible_python_interpreter | default('/usr/bin/python3') }}"
+      ansible_ssh_common_args: '-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no'
+      ansible_ssh_private_key_file: "{{ inventory_vars.user_for_become.ssh.get('keys')[0].priv }}"
+      ansible_user: '{{ inventory_vars.user_for_become.name }}'
+      hostname: '{{ inventory_hostname }}'
+  no_log: true
+
+# The ansible_port value is compared as a string: the loaded YAML
+# value is an integer, while the templated desired value is always a
+# string. Every level of the loaded structure is guarded with an
+# "is mapping" test, so an existing but empty or non-mapping file
+# (or a non-mapping intermediate key) makes the comparison report a
+# change and falls through to the regeneration instead of failing
+# with an undefined-attribute or combine error.
+- name: Compare the existing and the desired host inventory
+  ansible.builtin.set_fact:
+    newhost_inventory_changed: >-
+      {{ (newhost_existing_host_vars is not mapping)
+         or ((newhost_existing_host_vars
+              | combine({'ansible_port': newhost_existing_host_vars.ansible_port | default('') | string}))
+             != (newhost_desired_inventory
+                 | combine({'ansible_port': newhost_desired_inventory.ansible_port | string}))) }}
+  vars:
+    newhost_existing_group_vars: >-
+      {{
+        (newhost_existing_inventory | default({})).get('all', {})
+        if (newhost_existing_inventory is mapping)
+        else {}
+      }}
+    newhost_existing_hosts_vars: >-
+      {{
+        (newhost_existing_group_vars | default({})).get('hosts', {})
+        if (newhost_existing_group_vars is mapping)
+        else {}
+      }}
+    newhost_existing_host_vars: >-
+      {{
+        (newhost_existing_hosts_vars | default({})).get(inventory_hostname, {})
+        if (newhost_existing_hosts_vars is mapping)
+        else {}
+      }}
+  when: newhost_host_inventory_stat.stat.exists
+
 - name: Prepare inventory
   ansible.builtin.template:
     src: "templates/ansible_host_inventory.yaml.j2"
@@ -14,3 +96,4 @@
     mode: "u=rw,g=r"
   become: false
   delegate_to: localhost
+  when: newhost_inventory_changed | default(true)
