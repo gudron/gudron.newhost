@@ -1,0 +1,13 @@
+---
+# Extra-vars workaround for a gap in the dependent gudron.shells
+# role: its OS-specific shell maps are loaded with include_vars (so
+# they override play variables) and define no bash entry, while the
+# role under test passes the basename of every user login shell to
+# gudron.shells. Only extra vars can extend the map. The bin_path key
+# is required as well: gudron.os_users_manager resolves the login
+# shell path from the same shells variable and silently falls back to
+# /bin/ash without it.
+shells:
+  bash:
+    bin_path: /bin/bash
+    package_name: bash

@@ -1,0 +1,26 @@
+---
+- name: Converge
+  hosts: all
+  become: true
+  gather_facts: true
+  vars_files:
+    - vars/test_fixtures.yml
+  vars:
+    # The docker connection plugin uses the inventory hostname as the
+    # container name, so the inventory carries no ansible_host; the
+    # role expects it to be defined (it clears known-hosts entries
+    # for it and renders it into the generated inventory).
+    ansible_host: '{{ inventory_hostname }}'
+    # The generated inventories are written outside the Molecule
+    # inventory directory: Molecule recreates the reserved hosts
+    # subdirectory of the inventory on every scenario run, and every
+    # file inside the inventory directory is parsed as an inventory
+    # source.
+    inventory_params:
+      to_init_group_name: to_init
+      group_path: '{{ lookup("env", "MOLECULE_EPHEMERAL_DIRECTORY") }}/generated/groups/'
+      host_path: '{{ lookup("env", "MOLECULE_EPHEMERAL_DIRECTORY") }}/generated/hosts/'
+    new_groups_params: '{{ molecule_test_groups }}'
+    new_users_params: '{{ molecule_test_users }}'
+  roles:
+    - role: gudron.newhost

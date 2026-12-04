@@ -1,0 +1,258 @@
+---
+- name: Verify the managed hosts
+  hosts: all
+  become: true
+  gather_facts: true
+  vars_files:
+    - vars/test_fixtures.yml
+  vars:
+    molecule_expected_dns_servers:
+      - 1.1.1.1
+      - 8.8.8.8
+    molecule_expected_search_domain: company.local
+  tasks:
+    - name: Assert the hostname matches the inventory name
+      ansible.builtin.assert:
+        quiet: true
+        fail_msg: >-
+          The hostname "{{ ansible_facts.hostname }}" does not match
+          the inventory name "{{ inventory_hostname }}".
+        that:
+          - ansible_facts.hostname == inventory_hostname
+
+    - name: Read /etc/hosts
+      ansible.builtin.slurp:
+        src: /etc/hosts
+      register: molecule_hosts_file
+
+    - name: Assert /etc/hosts maps the hostname to 127.0.1.1
+      ansible.builtin.assert:
+        quiet: true
+        fail_msg: >-
+          /etc/hosts has no "127.0.1.1 {{ inventory_hostname }}"
+          entry.
+        that:
+          - >-
+            (molecule_hosts_file.content | b64decode)
+            is search('(?m)^127\.0\.1\.1\s+' ~ inventory_hostname ~ '\s*$')
+
+    - name: Read /etc/resolv.conf
+      ansible.builtin.slurp:
+        src: /etc/resolv.conf
+      register: molecule_resolv_conf
+
+    - name: Assert /etc/resolv.conf contains the configured name servers
+      ansible.builtin.assert:
+        quiet: true
+        fail_msg: >-
+          /etc/resolv.conf does not contain the name server
+          "{{ item }}".
+        that:
+          - >-
+            ('nameserver ' ~ item ~ '\n')
+            in (molecule_resolv_conf.content | b64decode)
+      loop: '{{ molecule_expected_dns_servers }}'
+      loop_control:
+        label: '{{ item }}'
+
+    - name: Assert /etc/resolv.conf contains the search domain
+      ansible.builtin.assert:
+        quiet: true
+        fail_msg: >-
+          /etc/resolv.conf does not contain the search domain
+          "{{ molecule_expected_search_domain }}".
+        that:
+          - >-
+            (molecule_resolv_conf.content | b64decode)
+            is search('(?m)^search ' ~ molecule_expected_search_domain ~ '$')
+
+    - name: Read /etc/passwd
+      ansible.builtin.slurp:
+        src: /etc/passwd
+      register: molecule_passwd_file
+
+    # The loop iterates over user names only: loop results echo the
+    # loop variable, so looping over full user dicts would leak the
+    # fixture passwords into verbose output.
+    - name: Assert the test users have the bash login shell
+      ansible.builtin.assert:
+        quiet: true
+        fail_msg: >-
+          User "{{ item }}" does not exist or has no /bin/bash login
+          shell.
+        that:
+          - >-
+            (molecule_passwd_file.content | b64decode)
+            is search('(?m)^' ~ item ~ ':[^:]*:[^:]*:[^:]*:[^:]*:[^:]*:/bin/bash$')
+      loop: '{{ molecule_test_users | map(attribute="name") | list }}'
+      loop_control:
+        label: '{{ item }}'
+
+    - name: Collect the test group membership
+      ansible.builtin.getent:
+        database: group
+        key: molecule_group
+
+    - name: Assert the test group contains the test users
+      ansible.builtin.assert:
+        quiet: true
+        fail_msg: >-
+          The molecule_group group does not contain the user
+          "{{ item }}".
+        that:
+          - item in getent_group['molecule_group'][2]
+      loop: '{{ molecule_test_users | map(attribute="name") | list }}'
+      loop_control:
+        label: '{{ item }}'
+
+    # The loops below iterate over user names only: loop results echo
+    # the loop variable, so looping over full user dicts would leak
+    # the fixture passwords into verbose output.
+    - name: Check the authorized_keys files of the test users
+      ansible.builtin.stat:
+        path: '/home/{{ item }}/.ssh/authorized_keys'
+      loop: '{{ molecule_test_users | map(attribute="name") | list }}'
+      loop_control:
+        label: '{{ item }}'
+      register: molecule_authorized_key_stats
+
+    - name: Assert the authorized_keys files exist
+      ansible.builtin.assert:
+        quiet: true
+        fail_msg: >-
+          User "{{ item.item }}" has no ~/.ssh/authorized_keys file.
+        that:
+          - item.stat.exists
+          - item.stat.isreg
+      loop: '{{ molecule_authorized_key_stats.results }}'
+      loop_control:
+        label: '{{ item.item }}'
+
+    - name: Read the authorized_keys files of the test users
+      ansible.builtin.slurp:
+        src: '/home/{{ item }}/.ssh/authorized_keys'
+      loop: '{{ molecule_test_users | map(attribute="name") | list }}'
+      loop_control:
+        label: '{{ item }}'
+      register: molecule_authorized_key_files
+
+    - name: Assert an SSH key was installed for every test user
+      ansible.builtin.assert:
+        quiet: true
+        fail_msg: >-
+          The authorized_keys file of user "{{ item.item }}" contains
+          no SSH public key.
+        that:
+          - (molecule_authorized_key_content | b64decode) is search('(?m)^ssh-ed25519 ')
+      loop: '{{ molecule_authorized_key_files.results }}'
+      loop_control:
+        label: '{{ item.item }}'
+      vars:
+        molecule_authorized_key_content: '{{ item.content }}'
+
+    - name: Read the ansible managed sudoers file
+      ansible.builtin.slurp:
+        src: /etc/sudoers.d/ansible_managed
+      register: molecule_sudoers_file
+
+    - name: Assert the sudo user has a NOPASSWD sudoers entry
+      ansible.builtin.assert:
+        quiet: true
+        fail_msg: >-
+          /etc/sudoers.d/ansible_managed has no NOPASSWD entry for
+          user "molecule_admin".
+        that:
+          - >-
+            (molecule_sudoers_file.content | b64decode)
+            is search('(?m)^molecule_admin ALL=\(ALL:ALL\)\s+NOPASSWD:\s+ALL$')
+
+    - name: Assert the non-sudo user has no sudoers entry
+      ansible.builtin.assert:
+        quiet: true
+        fail_msg: >-
+          /etc/sudoers.d/ansible_managed contains an entry for the
+          non-sudo user "molecule_user".
+        that:
+          - (molecule_sudoers_file.content | b64decode) is not search('(?m)^molecule_user ')
+
+# The generated host inventory files are written on the control
+# machine; this play checks their location and structure. The vaulted
+# values are not decrypted here: the scenario run only proves that
+# every expected entry is present (and encrypted where required).
+- name: Verify the generated host inventories
+  hosts: localhost
+  gather_facts: false
+  vars:
+    molecule_generated_inventory_dir: >-
+      {{ lookup('env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/generated/hosts
+    molecule_instance_names: "{{ groups['all'] | difference(['localhost']) }}"
+    molecule_vaulted_inventory_keys:
+      - hostname
+      - ansible_host
+      - ansible_user
+      - ansible_become_user
+      - ansible_become_pass
+      - ansible_ssh_private_key_file
+  tasks:
+    - name: Check the generated host inventory files
+      ansible.builtin.stat:
+        path: '{{ molecule_generated_inventory_dir }}/{{ item }}/{{ item }}.yaml'
+      loop: '{{ molecule_instance_names }}'
+      loop_control:
+        label: '{{ item }}'
+      register: molecule_inventory_stats
+
+    # The role sets a symbolic mode (owner read-write, group read)
+    # that keeps the other-bits of the file creation mode, so the
+    # resulting mode depends on the controller umask.
+    - name: Assert the generated host inventory files exist
+      ansible.builtin.assert:
+        quiet: true
+        fail_msg: >-
+          The generated host inventory file of "{{ item.item }}" is
+          missing, is not a regular file or has a wrong mode.
+        that:
+          - item.stat.exists
+          - item.stat.isreg
+          - item.stat.mode in ['0640', '0644']
+      loop: '{{ molecule_inventory_stats.results }}'
+      loop_control:
+        label: '{{ item.item }}'
+
+    - name: Read the generated host inventory files
+      ansible.builtin.slurp:
+        src: '{{ molecule_generated_inventory_dir }}/{{ item }}/{{ item }}.yaml'
+      loop: '{{ molecule_instance_names }}'
+      loop_control:
+        label: '{{ item }}'
+      register: molecule_inventory_files
+      no_log: true
+
+    - name: Assert the generated host inventories contain the connection variables
+      ansible.builtin.assert:
+        quiet: true
+        fail_msg: >-
+          The generated host inventory of "{{ item.item }}" lacks the
+          expected connection variables.
+        that:
+          - (item.item ~ ':') in molecule_inventory_text
+          - '"ansible_port: 1122" in molecule_inventory_text'
+          - '"ansible_become: yes" in molecule_inventory_text'
+          - '"ansible_ssh_common_args:" in molecule_inventory_text'
+      loop: '{{ molecule_inventory_files.results }}'
+      loop_control:
+        label: '{{ item.item }}'
+      vars:
+        molecule_inventory_text: '{{ item.content | b64decode }}'
+
+    - name: Assert the sensitive inventory variables are vaulted
+      ansible.builtin.assert:
+        quiet: true
+        fail_msg: >-
+          The generated host inventory of "{{ item.0.item }}" does
+          not vault the "{{ item.1 }}" variable.
+        that:
+          - "(item.1 ~ ': !vault') in (item.0.content | b64decode)"
+      loop: '{{ molecule_inventory_files.results | product(molecule_vaulted_inventory_keys) | list }}'
+      loop_control:
+        label: '{{ item.0.item }}: {{ item.1 }}'

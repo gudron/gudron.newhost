@@ -1,0 +1,110 @@
+---
+- name: Prepare test platforms
+  hosts: all
+  become: true
+  gather_facts: true
+  tasks:
+    # Debian 10 and 11 are end-of-life: their packages were moved to
+    # archive.debian.org and the default mirrors no longer serve
+    # them. Point apt at the archive before any apt operation runs.
+    - name: Point apt sources to archive.debian.org on Debian 10 and 11
+      ansible.builtin.copy:
+        content: |
+          deb http://archive.debian.org/debian {{ ansible_distribution_release }} main
+          deb http://archive.debian.org/debian-security {{ ansible_distribution_release }}{{ '/updates' if ansible_distribution_release == 'buster' else '-security' }} main
+          deb http://archive.debian.org/debian {{ ansible_distribution_release }}-updates main
+        dest: /etc/apt/sources.list
+        mode: '0644'
+      when:
+        - ansible_distribution == 'Debian'
+        - ansible_distribution_major_version in ['10', '11']
+
+    # Release files on archive.debian.org are no longer re-signed,
+    # so apt considers them expired; disable the validity check.
+    - name: Disable apt Release validity checks on Debian 10 and 11
+      ansible.builtin.copy:
+        content: 'Acquire::Check-Valid-Until "false";'
+        dest: /etc/apt/apt.conf.d/99archive-no-valid-until
+        mode: '0644'
+      when:
+        - ansible_distribution == 'Debian'
+        - ansible_distribution_major_version in ['10', '11']
+
+    # The Debian 10 image ships no dbus, so systemd-hostnamed cannot
+    # start there and hostname management would fail.
+    - name: Install dbus on Debian 10
+      ansible.builtin.apt:
+        name: dbus
+        state: present
+        update_cache: true
+      when:
+        - ansible_distribution == 'Debian'
+        - ansible_distribution_major_version == '10'
+
+    # The images ship no openssh-server, while the dependent
+    # gudron.ssh_server role assumes an installed and running sshd.
+    - name: Install openssh-server
+      ansible.builtin.apt:
+        name: openssh-server
+        state: present
+        update_cache: true
+
+    - name: Enable and start the ssh service
+      ansible.builtin.systemd:
+        name: ssh
+        enabled: true
+        state: started
+
+    - name: Read the docker-managed resolv.conf
+      ansible.builtin.slurp:
+        src: /etc/resolv.conf
+      register: prepare_resolv_conf
+
+    - name: Read the mount table
+      ansible.builtin.slurp:
+        src: /proc/self/mounts
+      register: prepare_mounts
+
+    # Docker bind-mounts these files; hostnamectl and the atomic
+    # template writes of the role fail with EBUSY on bind-mounted
+    # files, so the mounts are removed and the files become regular
+    # image files.
+    - name: Unmount the docker-managed host files
+      ansible.builtin.command: 'umount {{ item }}'
+      loop:
+        - /etc/hostname
+        - /etc/hosts
+        - /etc/resolv.conf
+      loop_control:
+        label: '{{ item }}'
+      when: (' ' ~ item ~ ' ') in (prepare_mounts.content | b64decode)
+      changed_when: true
+
+    # After the unmount the docker-managed resolver configuration is
+    # gone; restore its content so that apt keeps resolving names
+    # until the role installs its own configuration.
+    - name: Restore a working resolv.conf
+      ansible.builtin.copy:
+        content: '{{ prepare_resolv_conf.content | b64decode }}'
+        dest: /etc/resolv.conf
+        mode: '0644'
+
+    # The unmounted /etc/hosts may not exist in the image layer; the
+    # role only appends the hostname entry and expects the file to be
+    # present.
+    - name: Ensure /etc/hosts exists with localhost entries
+      ansible.builtin.copy:
+        content: |
+          127.0.0.1 localhost
+          ::1 localhost ip6-localhost ip6-loopback
+        dest: /etc/hosts
+        mode: '0644'
+        force: false
+
+    # systemd-hostnamed caches the file descriptors of the unmounted
+    # files; restart it so that hostnamectl works on the regular
+    # files.
+    - name: Restart systemd-hostnamed
+      ansible.builtin.systemd:
+        name: systemd-hostnamed
+        state: restarted

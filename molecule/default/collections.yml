@@ -1,0 +1,14 @@
+---
+# Ansible collections required by the Molecule scenario (docker
+# driver and the posix authorized_key module used by the dependent
+# gudron.os_users_manager role).
+collections:
+  - name: ansible.posix
+    version: '>=1.4.0'
+
+  # The package module dispatches to community.general.apk on Alpine.
+  - name: community.general
+    version: '>=6.0.0'
+
+  - name: community.docker
+    version: '>=3.4.11'

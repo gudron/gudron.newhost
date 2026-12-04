@@ -1,0 +1,95 @@
+---
+driver:
+  name: docker
+
+# The role manages hostname, services and DNS resolvers through
+# systemd, so every platform runs a systemd-enabled image with the
+# cgroup filesystem mounted and systemd as the container command.
+platforms:
+  - name: ubuntu-22-04
+    image: geerlingguy/docker-ubuntu2204-ansible:latest
+    pre_build_image: true
+    privileged: true
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    command: /lib/systemd/systemd
+
+  - name: ubuntu-24-04
+    image: geerlingguy/docker-ubuntu2404-ansible:latest
+    pre_build_image: true
+    privileged: true
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    command: /lib/systemd/systemd
+
+  - name: ubuntu-26-04
+    image: geerlingguy/docker-ubuntu2604-ansible:latest
+    pre_build_image: true
+    privileged: true
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    command: /lib/systemd/systemd
+
+  - name: debian-10
+    image: geerlingguy/docker-debian10-ansible:latest
+    pre_build_image: true
+    privileged: true
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    command: /lib/systemd/systemd
+
+  - name: debian-11
+    image: geerlingguy/docker-debian11-ansible:latest
+    pre_build_image: true
+    privileged: true
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    command: /lib/systemd/systemd
+
+  - name: debian-12
+    image: geerlingguy/docker-debian12-ansible:latest
+    pre_build_image: true
+    privileged: true
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    command: /lib/systemd/systemd
+
+  - name: debian-13
+    image: geerlingguy/docker-debian13-ansible:latest
+    pre_build_image: true
+    privileged: true
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    command: /lib/systemd/systemd
+
+provisioner:
+  name: ansible
+  options:
+    # Extra vars are the only mechanism that extends the shell map of
+    # the dependent gudron.shells role; see vars/shells_extra_vars.yml.
+    extra-vars: '@vars/shells_extra_vars.yml'
+  env:
+    # The role depends on sibling roles (gudron.ssh_keys_generator,
+    # gudron.os_users, gudron.ssh_server and their own dependencies)
+    # that live side by side with this role in the same parent
+    # directory; the path is relative to the scenario directory,
+    # which is the working directory of all scenario runs.
+    ANSIBLE_ROLES_PATH: ../../..
+    # The generated host inventory pipes every sensitive value through
+    # ansible-vault encrypt_string, so a non-interactive vault
+    # password is required; the file is a throwaway fixture of this
+    # scenario, relative to the scenario directory.
+    ANSIBLE_VAULT_PASSWORD_FILE: ./vault-password
+
+scenario:
+  name: default
+
+verifier:
+  name: ansible
