@@ -1,38 +1,98 @@
-Role Name
-=========
+# gudron.newhost
 
-A brief description of the role goes here.
+Prepares a freshly installed host for managed operation: sets the
+hostname and DNS resolvers, creates user accounts with SSH keys and
+sudo privileges (via dependent roles), hardens the SSH server
+configuration, removes stale SSH host key fingerprints and generates
+per-host Ansible inventory files with vaulted credentials.
 
-Requirements
-------------
+## Requirements
 
-Any pre-requisites that may not be covered by Ansible itself or the role should be mentioned here. For instance, if the role uses the EC2 module, it may be a good idea to mention in this section that the boto package is required.
+- The dependent roles must be installed side by side with this role
+  (or into the role-local `roles/` directory):
+  `gudron.ssh_keys_generator`, `gudron.os_users` (with its own
+  dependencies `gudron.os_users_manager`, `gudron.shells`,
+  `gudron.shells_preparer`, `gudron.sudo`) and `gudron.ssh_server`.
+- A non-interactive vault password (for example
+  `ANSIBLE_VAULT_PASSWORD_FILE`) is required on the control machine:
+  the generated host inventory encrypts every sensitive value with
+  `ansible-vault encrypt_string`.
+- The comparison of an existing generated inventory file decrypts
+  its vaulted values, so the role must run with the same vault
+  password the file was encrypted with. After a vault password
+  rotation the run fails with a vault decryption error during the
+  comparison instead of silently regenerating or re-encrypting the
+  file; the file itself is left untouched. To recover, remove the
+  existing host inventory files — they are then regenerated with the
+  new password. Manually decrypting and re-encrypting the values
+  under the new password is also possible, but removal is the
+  practical path (`ansible-vault rekey` does not work on these
+  files: inline `!vault` scalars are not valid input for it).
+- The managed hosts are expected to run systemd (hostname and service
+  management) and to have an installed, running OpenSSH server.
 
-Role Variables
---------------
+## Supported platforms
 
-A description of the settable variables for this role should go here, including any variables that are in defaults/main.yml, vars/main.yml, and any variables that can/should be set via parameters to the role. Any variables that are read from other roles and/or the global scope (ie. hostvars, group vars, etc.) should be mentioned here as well.
+- Ubuntu 22.04 (jammy)
+- Ubuntu 24.04 (noble)
+- Ubuntu 26.04 (resolute)
+- Debian 10 (buster)
+- Debian 11 (bullseye)
+- Debian 12 (bookworm)
+- Debian 13 (trixie)
+- Alpine (all)
 
-Dependencies
-------------
+Ubuntu 20.04 and the generic OtherLinux fallback are not supported.
 
-A list of other roles hosted on Galaxy should go here, plus any details in regards to parameters that may need to be set for other roles, or variables that are used from other roles.
+## Role Variables
 
-Example Playbook
-----------------
+The main input variables (see `defaults/main.yml` for the full
+structure):
 
-Including an example of how to use your role (for instance, with variables passed in as parameters) is always nice for users too:
+- `new_groups_params` — list of groups to create.
+- `new_users_params` — list of users to create (sudo flags, login
+  shell, password, group membership, SSH key items).
+- `inventory_params` — target group name and output paths of the
+  generated inventory files (default: next to the used inventory).
+- `ssh_params` — SSH connection port for the generated inventory and
+  sshd hardening switches (root login, empty passwords, password
+  authentication).
+- `dns_resolver` — name servers and search domain written to
+  `/etc/resolv.conf` (default: 1.1.1.1, 8.8.8.8, company.local).
 
-    - hosts: servers
+## Dependencies
+
+- gudron.ssh_keys_generator
+- gudron.os_users
+- gudron.ssh_server
+
+## Example Playbook
+
+    - hosts: to_init
+      become: true
       roles:
-         - { role: username.rolename, x: 42 }
+        - role: gudron.newhost
 
-License
--------
+## Testing with Molecule
 
-BSD
+The `default` scenario (docker driver) converges the role on Ubuntu
+22.04/24.04/26.04 and Debian 10/11/12/13 containers running systemd,
+checks the idempotence of a second converge run and verifies the
+resulting host state and the generated inventory files. Run it from
+the role directory:
 
-Author Information
-------------------
+    molecule test
 
-An optional section for the role authors to include contact information, or a website (HTML is not allowed).
+The scenario resolves the dependent roles from the parent directory
+of the role repository, so all of them must be checked out side by
+side. Its self-contained fixtures (test users, passwords, SSH keys
+generated during the run and a throwaway vault password) live in
+`molecule/default/` and contain no real credentials.
+
+## License
+
+Apache
+
+## Author Information
+
+Alex V Kotelnikov
