@@ -1,33 +1,32 @@
+---
 galaxy_info:
-  author: Alex V Kotelnikov 
+  author: Alex V Kotelnikov
+  namespace: gudron
+  role_name: newhost
   description: Role for automated create credentials and inventory files for new host
-  license: "license (Apache)"
-
-  min_ansible_version: 2.4
-
+  license: Apache
+  min_ansible_version: "2.15"
   platforms:
+    # Codenames are required by the Galaxy metadata schema.
     - name: Ubuntu
       versions:
-        - 24.04
-        - 22.04
-        - 20.04
+        - jammy
+        - noble
+        - resolute
     - name: Debian
       versions:
-        - 12.0
-        - 11.0
-        - 10.0
-    - name: OtherLinux
+        - buster
+        - bullseye
+        - bookworm
     - name: Alpine
       versions:
-        - 3.23
-        - 3.22
-        - 3.21
-
+        - all
   galaxy_tags:
-    - new host
-    - new host under ansible managment
-    - new ansible host
+    - setup
+    - ssh
+    - dns
+    - users
+    - inventory
 
 allow_duplicates: true
-
 dependencies: []
