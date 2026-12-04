@@ -14,4 +14,4 @@
 - name: Force update resolvconf configuration
   ansible.builtin.command: resolvconf -u
   changed_when: true
-  failed_when: false 
+  failed_when: false

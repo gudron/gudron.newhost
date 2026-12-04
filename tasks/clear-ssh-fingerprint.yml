@@ -1,9 +1,13 @@
 ---
-- name: Remove ssh fingerprint from known host file
-  ansible.builtin.shell: ssh-keygen -R {{ addr }}
-  ignore_errors: True
+- name: Remove ssh fingerprints from known hosts file
+  ansible.builtin.command: ssh-keygen -R {{ addr }}
   loop:
     - "{{ inventory_hostname }}"
     - "{{ ansible_host }}"
   loop_control:
     loop_var: addr
+  register: ssh_fingerprint_removal
+  # ssh-keygen -R exits 0 even when the host is absent; it reports "updated"
+  # on stdout only when the known hosts file was actually modified.
+  changed_when: "'updated' in ssh_fingerprint_removal.stdout"
+  failed_when: false

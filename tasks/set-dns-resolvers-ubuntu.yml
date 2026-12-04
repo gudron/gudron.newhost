@@ -19,7 +19,8 @@
     mode: '0644'
 
 - name: Check existence of resolvconf systemd service
-  ansible.builtin.command: systemctl list-unit-files resolvconf.service
+  # The systemd module cannot list unit files, so systemctl is required.
+  ansible.builtin.command: systemctl list-unit-files resolvconf.service  # noqa: command-instead-of-module
   register: resolvconf_service_check
   changed_when: false
   failed_when: false
@@ -34,5 +35,5 @@
 - name: Force update resolvconf configuration
   ansible.builtin.command: resolvconf -u
   changed_when: true
-  failed_when: false 
+  failed_when: false
   when: "'resolvconf.service' not in resolvconf_service_check.stdout"

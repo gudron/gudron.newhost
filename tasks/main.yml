@@ -1,5 +1,5 @@
 ---
-- name: Inlcude tasks
+- name: Include tasks
   ansible.builtin.include_tasks: "{{ task }}"
   loop:
     - set-vars.yml
