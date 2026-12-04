@@ -14,13 +14,13 @@ new_users_params:
       - example_group
     ssh:
       keys:
-        - priv: "{{lookup('file', 'resources/users/example_user_ssh.pem')}}"
-          pub: "{{lookup('file', 'resources/users/example_user_ssh.pub')}}"
+        - priv: "{{ lookup('file', 'resources/users/example_user_ssh.pem') }}"
+          pub: "{{ lookup('file', 'resources/users/example_user_ssh.pub') }}"
           key_type: rsa
-        
-        - pub: "{{lookup('file', 'resources/users/just_public_key.pub')}}"
-        
-        - priv: "{{lookup('file', 'resources/users/just_priv_key.pub')}}"
+
+        - pub: "{{ lookup('file', 'resources/users/just_public_key.pub') }}"
+
+        - priv: "{{ lookup('file', 'resources/users/just_priv_key.pub') }}"
           key_type: ed25519
 
 inventory_params:
@@ -34,9 +34,9 @@ credentials_params:
 ssh_params:
   connection_port: 1122
   bind_port: 22
-  permit_root_login: no
-  permit_empty_password: no
-  permit_password_authentication: no
+  permit_root_login: 'no'
+  permit_empty_password: 'no'
+  permit_password_authentication: 'no'
 
 dns_resolver:
   search_domain: company.local
