@@ -1,13 +1,10 @@
 ---
-# Extra-vars workaround for a gap in the dependent gudron.shells
-# role: its OS-specific shell maps are loaded with include_vars (so
-# they override play variables) and define no bash entry, while the
-# role under test passes the basename of every user login shell to
-# gudron.shells. Only extra vars can extend the map. The bin_path key
-# is required as well: gudron.os_users_manager resolves the login
-# shell path from the same shells variable and silently falls back to
-# /bin/ash without it.
-shells:
+# Explicit pin of the bash entry of the dependent gudron.shells
+# role's shell catalog. The catalog already ships a native bash
+# entry for every supported OS; this extra-vars override (wired in
+# molecule.yml) pins the exact entry the scenario expects instead
+# of relying on the catalog contents.
+shells_installer_catalog:
   bash:
     bin_path: /bin/bash
     package_name: bash

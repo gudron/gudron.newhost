@@ -8,11 +8,16 @@ per-host Ansible inventory files with vaulted credentials.
 
 ## Requirements
 
-- The dependent roles must be installed side by side with this role
-  (or into the role-local `roles/` directory):
+- The dependent roles must be installed at the playbook level from
+  the consuming playbook requirements file:
   `gudron.ssh_keys_generator`, `gudron.os_users` (with its own
   dependencies `gudron.os_users_manager`, `gudron.shells`,
   `gudron.shells_preparer`, `gudron.sudo`) and `gudron.ssh_server`.
+  The role repository ships a `requirements.yml` file (in the root
+  of the repository) with the exact pinned versions this role is
+  developed and tested against; install them with
+  `ansible-galaxy role install -r requirements.yml` before running
+  the role.
 - A non-interactive vault password (for example
   `ANSIBLE_VAULT_PASSWORD_FILE`) is required on the control machine:
   the generated host inventory encrypts every sensitive value with
@@ -66,6 +71,10 @@ structure):
 - gudron.os_users
 - gudron.ssh_server
 
+The full pinned dependency closure (including the transitive
+dependencies of `gudron.os_users`) is declared in the repository
+`requirements.yml` file.
+
 ## Example Playbook
 
     - hosts: to_init
@@ -83,11 +92,19 @@ the role directory:
 
     molecule test
 
-The scenario resolves the dependent roles from the parent directory
-of the role repository, so all of them must be checked out side by
-side. Its self-contained fixtures (test users, passwords, SSH keys
-generated during the run and a throwaway vault password) live in
-`molecule/default/` and contain no real credentials.
+The scenario installs the role dependencies declared in the
+repository `requirements.yml` (and the collections declared in the
+scenario `collections.yml`) on every run into a scenario-scoped
+ephemeral directory: the install is forced, so the declared pinned
+versions are always downloaded anew, no stale cached copies can
+leak between runs, and neither the workspace nor the role
+directory is touched. The scenario resolves this role itself from
+the parent directory of the repository checkout, while the freshly
+installed dependency copies take precedence over any same-named
+roles found elsewhere. The self-contained fixtures (test users,
+passwords, SSH keys generated during the run and a throwaway vault
+password) live in `molecule/default/` and contain no real
+credentials.
 
 ## License
 

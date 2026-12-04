@@ -1,0 +1,35 @@
+---
+- name: gudron.ssh_keys_generator
+  scm: git
+  src: 'https://github.com/gudron/gudron.ssh_keys_generator.git'
+  version: '00a9d66b444a5e140d10d8240080675f617705ed'
+
+- name: gudron.os_users
+  scm: git
+  src: 'https://github.com/gudron/gudron.os_users.git'
+  version: '77057ebd13d7f95d850049b3b2456b31f4211a67'
+
+- name: gudron.ssh_server
+  scm: git
+  src: 'https://github.com/gudron/gudron.ssh_server.git'
+  version: '9a2b3356a0351d6bae6c4c58172717a4542db18e'
+
+- name: gudron.os_users_manager
+  scm: git
+  src: 'https://github.com/gudron/gudron.os_users_manager.git'
+  version: '52af6bd0b97374108ba998c15a4033aaf3fcca88'
+
+- name: gudron.shells
+  scm: git
+  src: 'https://github.com/gudron/gudron.shells.git'
+  version: 'd392cb874aceedd71ca5b19667573d9cc4351d14'
+
+- name: gudron.shells_preparer
+  scm: git
+  src: 'https://github.com/gudron/gudron.shells_preparer.git'
+  version: '9396381c301d4c386860272aa3ca85c9ced67bf6'
+
+- name: gudron.sudo
+  scm: git
+  src: 'https://github.com/gudron/gudron.sudo.git'
+  version: '77c05fcc6d7c9eb8b0ab8aeb1e5a8e40226e7da9'
